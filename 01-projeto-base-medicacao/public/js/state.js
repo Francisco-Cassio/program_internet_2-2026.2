@@ -45,13 +45,13 @@ export function getSelectedMedication() {
 // PASSO 2 — implemente setMedications(medications)
 //   guarde a lista, encerre o loading, limpe o erro, notify()
 // ============================================================
-
 export function setMedications(medications) {
   state.medications = medications;
   state.isLoading = false;
   state.errorMessage = null;
   notify();
 }
+
 
 /** Registra uma falha de carregamento da lista. */
 export function setError(message) {
@@ -65,27 +65,28 @@ export function setError(message) {
 //   acrescenta ao array de medications (imutável: [...state.medications, medication])
 //   notify()
 // ============================================================
-
-export function addMedication(medication) {
+export function addMedication(medication){
   state.medications = [...state.medications, medication];
   notify();
 }
+
 
 // ============================================================
 // PASSO 4 — implemente selectMedication(id) e clearSelection()
 //   selectMedication: guarda o id, zera erro de detalhe, notify()
 //   clearSelection: volta selectedId para null, notify()
-
-export function selectMedication(id) {
+// ============================================================
+export function selectMedication(id){
   state.selectedId = id;
   state.detailErrorMessage = null;
   notify();
 }
 
-export function clearSelection() {
+export function clearSelection(){
   state.selectedId = null;
   notify();
 }
+
 
 /** Registra uma falha ao buscar o detalhe. */
 export function setDetailError(message) {
@@ -98,12 +99,8 @@ export function setDetailError(message) {
 // PASSO 5 — implemente removeMedicationFromState(id)
 //   filtra o array tirando o id removido, limpa a seleção, notify()
 // ============================================================
-
 export function removeMedicationFromState(id) {
-  state.medications = state.medications.filter(
-    (medication) => Number(medication.id) !== Number(id)
-  );
-  state.selectedMedication = null;
-  state.selectedId = null;
+  state.medications = state.medications.filter(med => med.id !== id);
+  state.selectedId = null; 
   notify();
 }

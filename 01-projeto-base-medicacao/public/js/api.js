@@ -14,59 +14,58 @@ const MEDICATIONS_URL = "/api/medications";
 //   const response = await fetch(MEDICATIONS_URL);
 //   if (!response.ok) throw new Error(...)
 //   return response.json();
-// ============================================================
 
 export async function listMedications() {
     const response = await fetch(MEDICATIONS_URL);
-    if (!response.ok) {
-        throw new Error(
-            `Não foi possível carregar (HTTP ${response.status})`
+
+    if(!response.ok){
+        throw new Error( `Não foi possível carregar (HTTP ${response.status})`
     );
+  }
+
+  return response.json();
+
 }
-return response.json();
-}
+// ============================================================
+
 
 // ============================================================
 // PASSO 3 — implemente createMedication(medication)
 //   method: "POST", headers Content-Type, body: JSON.stringify(medication)
 //   se !response.ok, leia o corpo e jogue o erro com a mensagem do servidor
 // ============================================================
-
 export async function createMedication(medication) {
-  const response = await fetch(MEDICATIONS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(medication),
-  });
+    const response = await fetch(MEDICATIONS_URL, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(medication),
+    });
 
-  if (!response.ok) {
-    const problem = await response.json();
-    throw new Error(problem.error);
-  }
+    if(!response.ok){
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.error || `Erro ao salvar (HTTP ${response.status})`);
+    }
 
-  return response.json();
+    return response.json();
 }
+
 
 // ============================================================
 // PASSO 4 — implemente getMedication(id)
 //   fetch(`${MEDICATIONS_URL}/${id}`)
 //   response.status === 404 -> throw new Error("Prescrição não encontrada.")
 // ============================================================
-
-export async function getMedication(id){
-  const response = await fetch(`${MEDICATIONS_URL}/${id}`);
+export async function getMedication(id) {
+    const response = await fetch(`${MEDICATIONS_URL}/${id}`);
 
     if(response.status === 404){
-      throw new Error(
-            "Prescrição não encontrada");
-  };
+        throw new Error("Prescrição não encontrada.");
+    }
+    if(!response.ok){
+        throw new Error("Falha ao buscar a prescrição.");
+    }
 
-    if (!response.ok) {
-      throw new Error(
-        `Não foi possível carregar (HTTP ${response.status})`);
-  }
-
-  return response.json();
+    return response.json();
 }
 
 
@@ -75,17 +74,12 @@ export async function getMedication(id){
 //   method: "DELETE"
 //   sucesso = response.status === 204 (sem corpo, não dá pra fazer .json())
 // ============================================================
-
 export async function removeMedication(id) {
-  const response = await fetch(`${MEDICATIONS_URL}/${id}`, {
-    method: "DELETE",
-  });
+    const response = await fetch(`${MEDICATIONS_URL}/${id}`, {
+        method: "DELETE"
+    });
 
-  if (response.status === 404) {
-    throw new Error("Prescrição não encontrada.");
-  }
-
-  if (!response.ok) {
-    throw new Error(`Não foi possível remover (HTTP ${response.status})`);
-  }
+    if(!response.ok){
+        throw new Error("Falha ao suspender a prescrição.");
+    }
 }
