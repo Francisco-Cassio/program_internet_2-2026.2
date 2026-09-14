@@ -16,7 +16,7 @@ O e-book está hospedado e disponível para leitura interativa (desktop e celula
 
 ## 📑 Sobre a Obra
 
-Este e-book foi desenvolvido com rigor técnico e didático, estruturado em **66 páginas diagramadas**, contendo:
+Este e-book foi desenvolvido com rigor técnico e didático, estruturado em páginas diagramadas por tópicos essenciais, contendo:
 
 1. **Fundamentos Históricos & Epistemologia:**
    * Edsger W. Dijkstra (1974) e o manuscrito seminal EWD447.
