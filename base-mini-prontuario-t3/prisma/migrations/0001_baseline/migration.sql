@@ -28,7 +28,9 @@ CREATE TABLE "medication_requests" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "patients_national_id_key" ON "patients"("national_id");
+Pragma writable_schema=1;
+CREATE UNIQUE INDEX "sqlite_autoindex_patients_1" ON "patients"("national_id");
+Pragma writable_schema=0;
 
 -- CreateIndex
 CREATE INDEX "idx_encounters_patient" ON "encounters"("patient_id");

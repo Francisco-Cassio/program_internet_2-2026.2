@@ -12,8 +12,20 @@ import { db, DATABASE_FILE } from "../src/database";
 
 const schema = readFileSync(join(process.cwd(), "database", "schema.sql"), "utf8");
 const seed = readFileSync(join(process.cwd(), "database", "seed.sql"), "utf8");
+const authMigration = readFileSync(
+  join(
+    process.cwd(),
+    "prisma",
+    "migrations",
+    "20261107171638_create_users",
+    "migration.sql",
+  ),
+  "utf8",
+);
 
+db.exec("DROP TABLE IF EXISTS users;");
 db.exec(schema);
+db.exec(authMigration);
 db.exec(seed);
 
 const total = db.prepare("SELECT COUNT(*) AS total FROM patients").get() as { total: number };
