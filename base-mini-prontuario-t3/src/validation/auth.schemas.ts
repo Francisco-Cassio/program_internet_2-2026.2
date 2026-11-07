@@ -14,4 +14,35 @@
  * ------------------------------------------------------------ */
 import { z } from "zod";
 
-// (escreva os schemas aqui)
+export const ROLES = ["admin", "profissional", "recepcao"] as const;
+export type UserRole = (typeof ROLES)[number];
+
+export const registerSchema = z.object({
+  name: z
+    .string({ error: "O campo 'name' é obrigatório." })
+    .trim()
+    .min(1, "O campo 'name' não pode ser vazio."),
+  email: z
+    .email("Informe um e-mail válido.")
+    .trim()
+    .toLowerCase(),
+  password: z
+    .string({ error: "O campo 'password' é obrigatório." })
+    .min(8, "A senha deve ter pelo menos 8 caracteres."),
+  role: z.enum(ROLES, {
+    error: "O campo 'role' deve ser 'admin', 'profissional' ou 'recepcao'.",
+  }),
+});
+
+export const loginSchema = z.object({
+  email: z
+    .email("Informe um e-mail válido.")
+    .trim()
+    .toLowerCase(),
+  password: z
+    .string({ error: "O campo 'password' é obrigatório." })
+    .min(1, "O campo 'password' não pode ser vazio."),
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;

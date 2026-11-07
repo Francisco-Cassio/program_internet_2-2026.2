@@ -7,7 +7,10 @@
  * (service). O service recebe "quem é o usuário" já resolvido.
  * ============================================================
  */
+import "dotenv/config";
 import type { NextFunction, Request, Response } from "express";
+import jwt from "jsonwebtoken";
+import { ForbiddenError, UnauthorizedError } from "../errors/HttpError";
 
 /** O que o token comprova sobre quem chamou. */
 export type AuthenticatedUser = {
@@ -28,25 +31,68 @@ declare global {
 
 /* ------------------------------------------------------------
    TODO AUTH-5 — requireAuth (autenticação: QUEM é você?)
-   ------------------------------------------------------------
-   Implemente o middleware `requireAuth`:
-   1. Leia o header `Authorization`. Formato esperado:
-      "Bearer <token>". Sem header ou formato errado ->
-      lance UnauthorizedError (401).
-   2. Verifique o token com jwt.verify(token, JWT_SECRET).
-      Token adulterado ou expirado -> UnauthorizedError (401).
-      (jwt.verify LANÇA nesses casos — capture e traduza.)
-   3. Coloque o payload em `request.user` e chame next().
-
-   Segredo: process.env.JWT_SECRET — vem do .env (invariante OP-2:
-   segredo NUNCA hardcoded, NUNCA commitado).
    ------------------------------------------------------------ */
+export function requireAuth(
+  request: Request,
+  _response: Response,
+  next: NextFunction,
+) {
+  const header = request.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) {
+    throw new UnauthorizedError("Token de autenticação ausente ou malformado.");
+  }
+
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) {
+    throw new UnauthorizedError("Token de autenticação ausente.");
+  }
+
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("Variável de ambiente JWT_SECRET não configurada no .env.");
+  }
+
+  try {
+    const decoded = jwt.verify(token, secret);
+    if (
+      typeof decoded !== "object" ||
+      decoded === null ||
+      typeof decoded.id !== "number" ||
+      typeof decoded.name !== "string" ||
+      (decoded.role !== "admin" &&
+        decoded.role !== "profissional" &&
+        decoded.role !== "recepcao")
+    ) {
+      throw new UnauthorizedError("Payload do token inválido.");
+    }
+
+    request.user = {
+      id: decoded.id,
+      name: decoded.name,
+      role: decoded.role,
+    };
+    next();
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      throw error;
+    }
+    throw new UnauthorizedError("Token inválido ou expirado.");
+  }
+}
 
 /* ------------------------------------------------------------
-   TODO AUTH-6 — (parte NÃO guiada da atividade)
-   ------------------------------------------------------------
-   A Apresentação de Condução para aqui de propósito.
-   Você tem a matriz de permissões e os testes de ataque que
-   precisam passar (requests.http, seção AUTH). Descubra o que
-   falta construir aqui — e onde aplicá-lo.
+   TODO AUTH-6 — Autorização por papel (QUEM pode passar pela porta?)
    ------------------------------------------------------------ */
+export function requireRole(...allowedRoles: AuthenticatedUser["role"][]) {
+  return (request: Request, _response: Response, next: NextFunction) => {
+    if (!request.user) {
+      throw new UnauthorizedError("Não autenticado.");
+    }
+
+    if (!allowedRoles.includes(request.user.role)) {
+      throw new ForbiddenError("Você não tem permissão para realizar esta ação.");
+    }
+
+    next();
+  };
+}
