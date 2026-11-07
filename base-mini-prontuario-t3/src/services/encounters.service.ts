@@ -40,9 +40,10 @@ export async function getEncounterById(
 export async function createEncounter(
   patientId: number,
   input: CreateEncounterInput,
+  professionalId: number | null = null,
   repo: EncountersRepository = encountersRepository,
 ) {
   await getPatientById(patientId);
-  const createdId = await repo.create(patientId, input);
+  const createdId = await repo.create(patientId, input, professionalId);
   return getEncounterById(createdId, repo);
 }

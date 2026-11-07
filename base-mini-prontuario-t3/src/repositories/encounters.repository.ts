@@ -1,9 +1,9 @@
 /**
  * ============================================================
- * Repository de Encounter — Port & Adapter Prisma (Trilha ORM-4)
+ * Repository de Encounter — Port & Adapter Prisma (Trilha ORM-4 + AUTH-8)
  * ------------------------------------------------------------
  * Reimplementa `EncountersRepository` usando `@prisma/client`
- * sem alterar a interface nem o service.
+ * e armazena `professionalId` (quem registrou o atendimento).
  * ============================================================
  */
 import type { CreateEncounterInput } from "../validation/encounters.schemas";
@@ -12,6 +12,7 @@ import { prisma } from "./prisma";
 export type Encounter = {
   id: number;
   patientId: number;
+  professionalId: number | null;
   startedAt: string;
   chiefComplaint: string;
   notes: string | null;
@@ -21,7 +22,11 @@ export type Encounter = {
 export interface EncountersRepository {
   findByPatientId(patientId: number): Promise<Encounter[]>;
   findById(id: number): Promise<Encounter | undefined>;
-  create(patientId: number, input: CreateEncounterInput): Promise<number>;
+  create(
+    patientId: number,
+    input: CreateEncounterInput,
+    professionalId?: number | null,
+  ): Promise<number>;
 }
 
 /** O ADAPTER Prisma para Encounter. */
@@ -34,6 +39,7 @@ export class PrismaEncountersRepository implements EncountersRepository {
     return rows.map((row) => ({
       id: row.id,
       patientId: row.patientId,
+      professionalId: row.professionalId,
       startedAt: row.startedAt,
       chiefComplaint: row.chiefComplaint,
       notes: row.notes,
@@ -48,6 +54,7 @@ export class PrismaEncountersRepository implements EncountersRepository {
     return {
       id: row.id,
       patientId: row.patientId,
+      professionalId: row.professionalId,
       startedAt: row.startedAt,
       chiefComplaint: row.chiefComplaint,
       notes: row.notes,
@@ -57,10 +64,12 @@ export class PrismaEncountersRepository implements EncountersRepository {
   async create(
     patientId: number,
     input: CreateEncounterInput,
+    professionalId: number | null = null,
   ): Promise<number> {
     const created = await prisma.encounter.create({
       data: {
         patientId,
+        professionalId,
         startedAt: input.startedAt,
         chiefComplaint: input.chiefComplaint,
         notes: input.notes ?? null,

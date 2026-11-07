@@ -4,6 +4,7 @@
  * TODO ARQ-3 — extrair `repositories/medications.repository.ts`
  * (interface + adapter SQLite), como nos ARQ-1 e ARQ-2.
  */
+import { ForbiddenError } from "../errors/HttpError";
 import {
   medicationsRepository,
   type MedicationsRepository,
@@ -22,8 +23,22 @@ export async function listMedicationsByEncounter(
 export async function createMedication(
   encounterId: number,
   input: CreateMedicationInput,
+  professionalId?: number,
   repo: MedicationsRepository = medicationsRepository,
 ) {
-  await getEncounterById(encounterId);
+  const encounter = await getEncounterById(encounterId);
+
+  // Regra fina de domínio (Invariante N2 / AUTH-8):
+  // Apenas o profissional que registrou o atendimento pode prescrever nele.
+  if (
+    !professionalId ||
+    (encounter.professionalId !== null &&
+      encounter.professionalId !== professionalId)
+  ) {
+    throw new ForbiddenError(
+      "Apenas o profissional que registrou este atendimento pode prescrever nele.",
+    );
+  }
+
   return repo.create(encounterId, input);
 }

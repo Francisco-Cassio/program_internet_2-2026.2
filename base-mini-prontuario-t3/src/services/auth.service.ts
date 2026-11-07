@@ -22,6 +22,10 @@ import {
 } from "../repositories/users.repository";
 import type { LoginInput, RegisterInput } from "../validation/auth.schemas";
 
+// Hash Argon2id constante para mitigar enumeração de e-mails por timing attack
+const DUMMY_PASSWORD_HASH =
+  "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHR2YWx1ZQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG";
+
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
@@ -54,9 +58,10 @@ export async function loginUser(
   repo: UsersRepository = usersRepository,
 ): Promise<{ token: string; user: PublicUser }> {
   const user = await repo.findByEmail(input.email);
-  const passwordValid = user
-    ? await argon2.verify(user.passwordHash, input.password)
-    : false;
+  const passwordValid = await argon2.verify(
+    user ? user.passwordHash : DUMMY_PASSWORD_HASH,
+    input.password,
+  );
 
   if (!user || !passwordValid) {
     throw new UnauthorizedError("Credenciais inválidas.");

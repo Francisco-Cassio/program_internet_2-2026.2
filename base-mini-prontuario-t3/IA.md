@@ -202,3 +202,90 @@ GATE VERDE ✔ — pronto para PR (cole ESTA saída como evidência)
   - **Recusado (#4 — Cachear `PrismaClient` em `globalThis`):** Recusado porque `tsx watch` reinicia o processo Node completo, não havendo vazamento de conexões por HMR em memória.
   - **Recusado (#5 — Retornar objetos crus do Prisma sem projeção explícita em `Encounter`):** Recusado porque projetar explicitamente os campos de `Encounter` protege o contrato da API quando adicionarmos a coluna `professional_id` na Trilha AUTH.
 - **O que EU decidi** (a parte que não foi delegada): Decidi manter zero linhas alteradas nos services durante toda a Trilha ORM (comprovando o valor dos ports extraídos na Trilha ARQ), aprovei explicitamente a migration baseline `0001_baseline` conforme exigido pelo `AGENTS.md § Do-not`, e recusei a remoção do mapeamento explícito de campos de `Encounter` prevendo a evolução do schema na Trilha AUTH.
+
+---
+
+## Tarefa: Identidade com Argon2 + JWT, Schemas Zod, Matriz de Permissões e Regra Fina de Domínio (AUTH-1..8) · Trilha: AUTH · Rota: agente
+- **Ferramenta/modelo:** Google Antigravity IDE (Agente)
+- **Prompt (chat: C-P-T-R-F-A) ou tarefa (agente: 4 campos):**
+```markdown
+## Goal
+Implementar a Trilha AUTH completa (AUTH-1 a AUTH-8): criar `UnauthorizedError` (401) e `ForbiddenError` (403), criar tabela `users` e coluna `encounters.professional_id` via migration do Prisma (`OP-1`), implementar `register`/`login`/`me` com `argon2` e `jsonwebtoken`, validar entradas com `registerSchema`/`loginSchema` (Zod), criar `requireAuth` e `requireRole` em `middlewares/auth.ts`, aplicar a Matriz de Permissões nas rotas e aplicar no service de MedicationRequest a regra de domínio que impede um profissional B de prescrever no atendimento registrado pelo profissional A.
+
+## Context
+@AGENTS.md @INVARIANTES.md @src/errors/HttpError.ts @src/middlewares/auth.ts @src/routes/auth.routes.ts @src/routes/patients.routes.ts @src/routes/encounters.routes.ts @src/routes/medications.routes.ts @src/validation/auth.schemas.ts @tests/auth.attacks.test.ts @requests.http
+
+## Constraints
+Fora de escopo: `public/`, `gate.sh`, `.dependency-cruiser.cjs`. Senha em texto puro jamais toca o repository/banco (`argon2.hash` antes do insert). `jwt.verify` deve ter `try/catch` traduzindo falhas para `UnauthorizedError` (401). Payload do JWT deve conter apenas `{ id, name, role }`. Login não deve rejeitar senha curta com 400 nem revelar se o erro foi no e-mail ou na senha.
+
+## Done when
+`npm run gate` 100% verde com 17/17 testes passando e 0 SKIP (10 testes de fumaça + 7 testes de `tests/auth.attacks.test.ts`).
+```
+- **Plano editado?** (agente, multi-arquivo): Sim. Identificamos que em `tests/auth.attacks.test.ts` o helper `quandoAuthExistir` avaliava `{ skip: !authPronta }` sincronamente no carregamento do módulo (antes do hook `before()` executar a sondagem em `/api/auth/login`), fazendo o `node:test` manter o skip mesmo após o login responder 200/400; ajustamos `quandoAuthExistir` para checar `if (!authPronta) t.skip(...)` dentro do callback do teste (após o `before()`), despertando os 7 testes de ataque. Também autenticamos o `before()` de `tests/api.smoke.test.ts` (que só era congelado nas trilhas ARQ e ORM, conforme a Regra 3) com um token de `profissional`.
+- **Evidência de pronto:**
+```text
+> mini-prontuario-t3@3.0.0 gate
+> bash gate.sh
+
+
+──────────────────────────────────────────────
+▶ 1/4 Tipos (tsc --noEmit)
+──────────────────────────────────────────────
+✔ tipos ok
+
+──────────────────────────────────────────────
+▶ 2/4 Arquitetura (dependency-cruiser)
+──────────────────────────────────────────────
+
+✔ no dependency violations found (39 modules, 87 dependencies cruised)
+
+✔ regras de dependência respeitadas
+
+──────────────────────────────────────────────
+▶ 3/4 Testes de API (node:test, servidor real em porta efêmera)
+──────────────────────────────────────────────
+✔ GET /api/health responde 200 ok (385.223ms)
+✔ GET /api/patients devolve lista em camelCase (formato do banco não vaza) (16.4435ms)
+✔ GET /api/patients/:id inexistente -> 404 no contrato de erro (15.3944ms)
+✔ POST /api/patients válido -> 201 com id gerado (17.9498ms)
+✔ POST /api/patients inválido -> 400 com details por campo (Zod) (7.4685ms)
+✔ POST /api/patients com CNS duplicado -> 409 (invariante N1) (23.9912ms)
+✔ Encounters: lista do seed e criação -> 200/201; paciente fantasma -> 404 (61.3902ms)
+✔ Medications: lista e criação aninhadas no encounter -> 200/201; encounter fantasma -> 404 (63.0475ms)
+✔ Upload: PNG pequeno -> 200 com photoUrl; sem arquivo -> 422 (43.4625ms)
+✔ Upload: mimetype proibido -> 422 mesmo com extensão .jpg (filtro por conteúdo declarado) (14.8173ms)
+✔ setup: register dos dois papéis funciona (201 ou 409 se já existem) (392.1443ms)
+✔ ATAQUE 1 — sem token: POST encounter -> 401 (3.5932ms)
+✔ ATAQUE 2 — token ADULTERADO: assinatura invalida -> 401 (127.0112ms)
+✔ ATAQUE 3 — papel errado: recepcao tenta prescrever -> 403 (invariante N2) (107.1494ms)
+✔ ATAQUE 4 — recepcao consegue o que a matriz permite: criar paciente -> 201 (102.1539ms)
+✔ ATAQUE 5 — login com senha errada -> 401 SEM revelar qual campo errou (113.5715ms)
+✔ ATAQUE 6 — regra de domínio: profissional B não prescreve no atendimento do profissional A (272.25ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1839.9999
+✔ testes verdes
+
+──────────────────────────────────────────────
+▶ 4/4 Segredos no repositório (gitleaks)
+──────────────────────────────────────────────
+2:28PM INF 5 commits scanned.
+2:28PM INF scanned ~294406 bytes (294.41 KB) in 256ms
+2:28PM INF no leaks found
+✔ nenhum segredo detectado
+
+==============================================
+GATE VERDE ✔ — pronto para PR (cole ESTA saída como evidência)
+```
+- **Revisão adversarial** (quando houve): Executada em subagente isolado com contexto limpo seguindo `docs/code_review.md` (5 achados reportados; **2 aceitos [40%]** e **3 recusados [60%]**):
+  - **Aceito (#1 — Mitigação de Timing Side-Channel em `loginUser`):** O revisor notou que fazer curto-circuito antes do `argon2.verify` quando `user` é `undefined` permitiria enumerar e-mails cadastrados medindo a diferença de tempo de resposta (~1ms vs ~100ms do Argon2id). Adicionamos verificação contra `DUMMY_PASSWORD_HASH` quando o usuário não existe.
+  - **Aceito (#2 — Checagem estrita de `professionalId` obrigatório em `createMedication`):** Tornamos explícita a rejeição com `ForbiddenError` (403) caso `professionalId` não seja informado ao service (`!professionalId`).
+  - **Recusado (#3 — Bloquear auto-atribuição de `role` no `POST /api/auth/register`):** Recusado porque o contrato dos testes automatizados (`tests/auth.attacks.test.ts` e `requests.http` A1) exige que `/api/auth/register` aceite `role` aberto para semear os usuários de teste.
+  - **Recusado (#4 — Criar arquivo extra `src/config/env.ts` para `JWT_SECRET`):** Recusado com base em `AGENTS.md § Do-not` (evitar criar módulos/camadas fora das trilhas TODO).
+  - **Recusado (#5 — Remover `requireRole("admin", "profissional", "recepcao")` das rotas liberadas aos 3 papéis):** Recusado porque manter `requireRole` explícito em todas as rotas documenta visualmente a Matriz de Permissões e garante comportamento *fail-closed* caso surja um 4º papel no futuro.
+- **O que EU decidi** (a parte que não foi delegada): Decidi a separação arquitetural exata entre **guarda de borda** (`requireAuth` e `requireRole` em `middlewares/auth.ts`, aplicados nas rotas conforme a Matriz de Permissões) e **regra de negócio fina de domínio** (verificação `encounter.professionalId !== professionalId` dentro de `medications.service.ts`, que nenhum middleware de papel consegue decidir sozinho por depender do estado do recurso `Encounter` no banco).

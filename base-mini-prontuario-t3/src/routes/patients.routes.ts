@@ -8,13 +8,34 @@
  */
 import { Router } from "express";
 import * as patientsController from "../controllers/patients.controller";
-import { validate } from "../middlewares/validate";
+import { requireAuth, requireRole } from "../middlewares/auth";
 import { uploadPhoto } from "../middlewares/upload";
+import { validate } from "../middlewares/validate";
 import { createPatientSchema } from "../validation/patients.schemas";
 
 export const patientsRouter = Router();
 
-patientsRouter.get("/", patientsController.list);
-patientsRouter.get("/:id", patientsController.getById);
-patientsRouter.post("/", validate(createPatientSchema), patientsController.create);
-patientsRouter.post("/:id/photo", uploadPhoto.single("photo"), patientsController.uploadPhoto);
+patientsRouter.use(requireAuth);
+
+patientsRouter.get(
+  "/",
+  requireRole("admin", "profissional", "recepcao"),
+  patientsController.list,
+);
+patientsRouter.get(
+  "/:id",
+  requireRole("admin", "profissional", "recepcao"),
+  patientsController.getById,
+);
+patientsRouter.post(
+  "/",
+  requireRole("admin", "profissional", "recepcao"),
+  validate(createPatientSchema),
+  patientsController.create,
+);
+patientsRouter.post(
+  "/:id/photo",
+  requireRole("admin", "profissional", "recepcao"),
+  uploadPhoto.single("photo"),
+  patientsController.uploadPhoto,
+);
