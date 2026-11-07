@@ -289,3 +289,88 @@ GATE VERDE ✔ — pronto para PR (cole ESTA saída como evidência)
   - **Recusado (#4 — Criar arquivo extra `src/config/env.ts` para `JWT_SECRET`):** Recusado com base em `AGENTS.md § Do-not` (evitar criar módulos/camadas fora das trilhas TODO).
   - **Recusado (#5 — Remover `requireRole("admin", "profissional", "recepcao")` das rotas liberadas aos 3 papéis):** Recusado porque manter `requireRole` explícito em todas as rotas documenta visualmente a Matriz de Permissões e garante comportamento *fail-closed* caso surja um 4º papel no futuro.
 - **O que EU decidi** (a parte que não foi delegada): Decidi a separação arquitetural exata entre **guarda de borda** (`requireAuth` e `requireRole` em `middlewares/auth.ts`, aplicados nas rotas conforme a Matriz de Permissões) e **regra de negócio fina de domínio** (verificação `encounter.professionalId !== professionalId` dentro de `medications.service.ts`, que nenhum middleware de papel consegue decidir sozinho por depender do estado do recurso `Encounter` no banco).
+
+---
+
+## Tarefa: Segundo Adapter de Persistência (`InMemory*Repository`), Testes em Memória e ADR (Nível 3 · Caminho B) · Trilha: N3 · Rota: agente
+- **Ferramenta/modelo:** Google Antigravity IDE (Agente)
+- **Prompt (chat: C-P-T-R-F-A) ou tarefa (agente: 4 campos):**
+```markdown
+## Goal
+Implementar o Caminho B do Nível 3: criar os adapters `InMemoryPatientsRepository`, `InMemoryEncountersRepository`, `InMemoryMedicationsRepository` e `InMemoryUsersRepository` em `src/repositories/in-memory.repositories.ts` implementando exatamente os mesmos ports da Trilha ARQ, criar a suíte `tests/in-memory.smoke.test.ts` rodando os testes de fumaça da API contra eles (sem banco no caminho) e escrever a ADR `docs/adr/0001-segundo-adapter-in-memory-repository.md` discutindo quando um repositório em memória mente.
+
+## Context
+@AGENTS.md @INVARIANTES.md @docs/adr/0000-template.md @src/repositories/patients.repository.ts @src/repositories/encounters.repository.ts @src/repositories/medications.repository.ts @src/repositories/users.repository.ts @tests/api.smoke.test.ts
+
+## Constraints
+Fora de escopo: `src/services/*` (nenhum service pode saber se o repositório ativo é Prisma ou InMemory), `public/`, `gate.sh`, `.dependency-cruiser.cjs`. Ao término de `tests/in-memory.smoke.test.ts`, restaurar os adapters Prisma no hook `after()`.
+
+## Done when
+`npm run gate` 100% verde com 20/20 testes passando (10 smoke Prisma + 7 ataques AUTH + 3 smoke InMemory) e ADR documentada em `docs/adr/0001-segundo-adapter-in-memory-repository.md`.
+```
+- **Plano editado?** (agente, multi-arquivo): Não foi necessário editar o plano após a revisão inicial; incluímos cópias defensivas (`{ ...item }`) em todos os retornos do `InMemory*Repository` para evitar mutação acidental de referências em memória pelos consumidores.
+- **Evidência de pronto:**
+```text
+> mini-prontuario-t3@3.0.0 gate
+> bash gate.sh
+
+
+──────────────────────────────────────────────
+▶ 1/4 Tipos (tsc --noEmit)
+──────────────────────────────────────────────
+✔ tipos ok
+
+──────────────────────────────────────────────
+▶ 2/4 Arquitetura (dependency-cruiser)
+──────────────────────────────────────────────
+
+✔ no dependency violations found (40 modules, 95 dependencies cruised)
+
+✔ regras de dependência respeitadas
+
+──────────────────────────────────────────────
+▶ 3/4 Testes de API (node:test, servidor real em porta efêmera)
+──────────────────────────────────────────────
+✔ GET /api/health responde 200 ok (455.0781ms)
+✔ GET /api/patients devolve lista em camelCase (formato do banco não vaza) (16.4748ms)
+✔ GET /api/patients/:id inexistente -> 404 no contrato de erro (15.3268ms)
+✔ POST /api/patients válido -> 201 com id gerado (56.7087ms)
+✔ POST /api/patients inválido -> 400 com details por campo (Zod) (6.9288ms)
+✔ POST /api/patients com CNS duplicado -> 409 (invariante N1) (57.7292ms)
+✔ Encounters: lista do seed e criação -> 200/201; paciente fantasma -> 404 (90.2709ms)
+✔ Medications: lista e criação aninhadas no encounter -> 200/201; encounter fantasma -> 404 (66.1399ms)
+✔ Upload: PNG pequeno -> 200 com photoUrl; sem arquivo -> 422 (84.7336ms)
+✔ Upload: mimetype proibido -> 422 mesmo com extensão .jpg (filtro por conteúdo declarado) (10.3836ms)
+✔ setup: register dos dois papéis funciona (201 ou 409 se já existem) (556.1814ms)
+✔ ATAQUE 1 — sem token: POST encounter -> 401 (4.8049ms)
+✔ ATAQUE 2 — token ADULTERADO: assinatura invalida -> 401 (185.5292ms)
+✔ ATAQUE 3 — papel errado: recepcao tenta prescrever -> 403 (invariante N2) (165.1513ms)
+✔ ATAQUE 4 — recepcao consegue o que a matriz permite: criar paciente -> 201 (141.6078ms)
+✔ ATAQUE 5 — login com senha errada -> 401 SEM revelar qual campo errou (84.4126ms)
+✔ ATAQUE 6 — regra de domínio: profissional B não prescreve no atendimento do profissional A (282.92ms)
+✔ [InMemory] GET /api/patients devolve lista em camelCase sem tocar banco (580.239ms)
+✔ [InMemory] POST /api/patients válido -> 201 e CNS duplicado -> 409 (30.0648ms)
+✔ [InMemory] Encounters e Medications: criação, listagem e regra de domínio (403 p/ outro profissional) (50.4364ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2106.5644
+✔ testes verdes
+
+──────────────────────────────────────────────
+▶ 4/4 Segredos no repositório (gitleaks)
+──────────────────────────────────────────────
+2:35PM INF 6 commits scanned.
+2:35PM INF scanned ~307585 bytes (307.58 KB) in 235ms
+2:35PM INF no leaks found
+✔ nenhum segredo detectado
+
+==============================================
+GATE VERDE ✔ — pronto para PR (cole ESTA saída como evidência)
+```
+- **Revisão adversarial** (quando houve): Revisamos o isolamento de estado dos adapters em memória: aceitamos a clonagem superficial (`{ ...item }`) na entrada e saída dos métodos do `InMemory*Repository` (evitando que mutações externas alterem o estado interno do array) e recusamos a implementação de simulação de transações/locks em memória por ser complexidade artificial fora do escopo didático.
+- **O que EU decidi** (a parte que não foi delegada): Escolhi o Caminho B (`InMemory*Repository`) para provar materialmente o valor da camada de *ports* construída na Trilha ARQ e redigi na ADR a análise crítica das 4 situações em que um repositório em memória mente em relação ao banco real (cascatas de FKs, concorrência/TOCTOU, colação `BINARY` vs `localeCompare` e limites de tipo).
