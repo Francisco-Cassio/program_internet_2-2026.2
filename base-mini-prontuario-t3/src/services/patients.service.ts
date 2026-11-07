@@ -22,73 +22,54 @@
  * sobe a escada de enforcement junto com o código.
  * ============================================================
  */
-import { db } from "../database";
 import { ConflictError, NotFoundError } from "../errors/HttpError";
+import {
+  patientsRepository,
+  type PatientsRepository,
+} from "../repositories/patients.repository";
 import type { CreatePatientInput } from "../validation/patients.schemas";
 
-type PatientRow = {
-  id: number;
-  name: string;
-  birth_date: string;
-  national_id: string;
-  photo_url: string | null;
-  active: number;
-};
-
-/** Tradução banco -> API. O formato interno NUNCA vaza na resposta. */
-function toPatientJson(row: PatientRow) {
-  return {
-    id: row.id,
-    name: row.name,
-    birthDate: row.birth_date,
-    nationalId: row.national_id,
-    photoUrl: row.photo_url,
-    active: row.active === 1,
-  };
+export async function listPatients(
+  repo: PatientsRepository = patientsRepository,
+) {
+  return repo.findAll();
 }
 
-const SELECT = "SELECT id, name, birth_date, national_id, photo_url, active FROM patients";
+export async function getPatientById(
+  id: number,
+  repo: PatientsRepository = patientsRepository,
+) {
+  const patient = await repo.findById(id);
 
-export function listPatients() {
-  const rows = db.prepare(`${SELECT} ORDER BY name`).all() as PatientRow[];
-  return rows.map(toPatientJson);
-}
-
-export function getPatientById(id: number) {
-  const row = db.prepare(`${SELECT} WHERE id = ?`).get(id) as PatientRow | undefined;
-
-  if (!row) {
+  if (!patient) {
     // "Não encontrei" não é problema do servidor: é 404, não 500.
     throw new NotFoundError("Paciente não encontrado.");
   }
-  return toPatientJson(row);
+  return patient;
 }
 
-export function createPatient(input: CreatePatientInput) {
+export async function createPatient(
+  input: CreatePatientInput,
+  repo: PatientsRepository = patientsRepository,
+) {
   // Invariante N1: CNS único. Deixar o INSERT estourar viraria um
   // 500 mentiroso — o servidor está ótimo; o dado é que repetiu.
-  const duplicate = db
-    .prepare("SELECT id FROM patients WHERE national_id = ?")
-    .get(input.nationalId);
+  const duplicate = await repo.findByNationalId(input.nationalId);
 
   if (duplicate) {
     throw new ConflictError("Já existe um paciente com este CNS.");
   }
 
-  // Os `?` são a diferença entre dado e código: o conteúdo de
-  // `name` JAMAIS será interpretado como comando SQL.
-  const result = db
-    .prepare(
-      `INSERT INTO patients (name, birth_date, national_id, active)
-       VALUES (?, ?, ?, 1)`,
-    )
-    .run(input.name, input.birthDate, input.nationalId);
-
-  return getPatientById(Number(result.lastInsertRowid));
+  const createdId = await repo.create(input);
+  return getPatientById(createdId, repo);
 }
 
-export function setPatientPhoto(id: number, photoUrl: string) {
-  getPatientById(id); // garante o 404 antes de gravar
-  db.prepare("UPDATE patients SET photo_url = ? WHERE id = ?").run(photoUrl, id);
-  return getPatientById(id);
+export async function setPatientPhoto(
+  id: number,
+  photoUrl: string,
+  repo: PatientsRepository = patientsRepository,
+) {
+  await getPatientById(id, repo); // garante o 404 antes de gravar
+  await repo.updatePhoto(id, photoUrl);
+  return getPatientById(id, repo);
 }

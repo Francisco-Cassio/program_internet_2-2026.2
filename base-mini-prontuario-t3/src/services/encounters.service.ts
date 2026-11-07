@@ -10,59 +10,39 @@
  * QUEM registrou — e nasce aqui a regra de domínio da matriz
  * de permissões que middleware nenhum resolve sozinho.
  */
-import { db } from "../database";
 import { NotFoundError } from "../errors/HttpError";
+import {
+  encountersRepository,
+  type EncountersRepository,
+} from "../repositories/encounters.repository";
 import { getPatientById } from "./patients.service";
 import type { CreateEncounterInput } from "../validation/encounters.schemas";
 
-type EncounterRow = {
-  id: number;
-  patient_id: number;
-  started_at: string;
-  chief_complaint: string;
-  notes: string | null;
-};
-
-function toEncounterJson(row: EncounterRow) {
-  return {
-    id: row.id,
-    patientId: row.patient_id,
-    startedAt: row.started_at,
-    chiefComplaint: row.chief_complaint,
-    notes: row.notes,
-  };
+export async function listEncountersByPatient(
+  patientId: number,
+  repo: EncountersRepository = encountersRepository,
+) {
+  await getPatientById(patientId); // 404 se o paciente não existe
+  return repo.findByPatientId(patientId);
 }
 
-const SELECT = "SELECT id, patient_id, started_at, chief_complaint, notes FROM encounters";
-
-export function listEncountersByPatient(patientId: number) {
-  getPatientById(patientId); // 404 se o paciente não existe
-
-  // Ordenamos no SQL: o banco tem índice e o dado chega pronto.
-  const rows = db
-    .prepare(`${SELECT} WHERE patient_id = ? ORDER BY started_at DESC`)
-    .all(patientId) as EncounterRow[];
-
-  return rows.map(toEncounterJson);
-}
-
-export function getEncounterById(id: number) {
-  const row = db.prepare(`${SELECT} WHERE id = ?`).get(id) as EncounterRow | undefined;
-  if (!row) {
+export async function getEncounterById(
+  id: number,
+  repo: EncountersRepository = encountersRepository,
+) {
+  const encounter = await repo.findById(id);
+  if (!encounter) {
     throw new NotFoundError("Atendimento não encontrado.");
   }
-  return toEncounterJson(row);
+  return encounter;
 }
 
-export function createEncounter(patientId: number, input: CreateEncounterInput) {
-  getPatientById(patientId);
-
-  const result = db
-    .prepare(
-      `INSERT INTO encounters (patient_id, started_at, chief_complaint, notes)
-       VALUES (?, ?, ?, ?)`,
-    )
-    .run(patientId, input.startedAt, input.chiefComplaint, input.notes ?? null);
-
-  return getEncounterById(Number(result.lastInsertRowid));
+export async function createEncounter(
+  patientId: number,
+  input: CreateEncounterInput,
+  repo: EncountersRepository = encountersRepository,
+) {
+  await getPatientById(patientId);
+  const createdId = await repo.create(patientId, input);
+  return getEncounterById(createdId, repo);
 }

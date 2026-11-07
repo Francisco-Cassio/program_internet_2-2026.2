@@ -44,6 +44,14 @@ module.exports = {
       from: { path: "^src/services" },
       to: { path: "^src/(controllers|routes|middlewares)|^node_modules/(express|multer)" },
     },
+    {
+      name: "so-repositories-importam-o-driver",
+      comment:
+        "Apenas a camada de repositories pode conhecer o driver do banco (src/database, better-sqlite3 ou @prisma).",
+      severity: "error",
+      from: { path: "^src/(?!repositories|database\\.ts)" },
+      to: { path: "^src/database|^node_modules/(better-sqlite3|@prisma)|@prisma" },
+    },
   ],
   options: {
     doNotFollow: { path: "node_modules" },
