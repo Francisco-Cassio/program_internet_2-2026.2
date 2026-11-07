@@ -1,16 +1,17 @@
 /**
  * ============================================================
- * Repository de Patient — Port & Adapter (Trilha ARQ-1)
+ * Repository de Patient — Port & Adapter Prisma (Trilha ORM-3)
  * ------------------------------------------------------------
- * O port (`PatientsRepository`) define o contrato que o service
- * enxerga, falando a língua do domínio (camelCase, boolean).
- * O adapter (`SqlitePatientsRepository`) encapsula o SQL e a
- * tradução snake_case -> camelCase.
+ * O port (`PatientsRepository`) permanece idêntico ao da Trilha
+ * ARQ — o service não percebe que better-sqlite3 deu lugar ao
+ * `@prisma/client`. A conversão `active` (0/1 -> boolean)
+ * continua encapsulada aqui no adapter.
  * ============================================================
  */
-import { db } from "../database";
-import { ConflictError } from "../errors/HttpError";
+import type { Patient as PrismaPatient } from "@prisma/client";
+import { ConflictError, NotFoundError } from "../errors/HttpError";
 import type { CreatePatientInput } from "../validation/patients.schemas";
+import { prisma } from "./prisma";
 
 export type Patient = {
   id: number;
@@ -19,15 +20,6 @@ export type Patient = {
   nationalId: string;
   photoUrl: string | null;
   active: boolean;
-};
-
-type PatientRow = {
-  id: number;
-  name: string;
-  birth_date: string;
-  national_id: string;
-  photo_url: string | null;
-  active: number;
 };
 
 /** O PORT — contrato que o service consome, independente de tecnologia. */
@@ -39,59 +31,61 @@ export interface PatientsRepository {
   updatePhoto(id: number, photoUrl: string): Promise<void>;
 }
 
-/** Tradução banco -> domínio. O formato interno (snake_case, 0/1) nunca vaza. */
-function toPatientJson(row: PatientRow): Patient {
+/** Tradução model Prisma (active Int 0/1) -> domínio (active boolean). */
+function toPatientJson(row: PrismaPatient): Patient {
   return {
     id: row.id,
     name: row.name,
-    birthDate: row.birth_date,
-    nationalId: row.national_id,
-    photoUrl: row.photo_url,
+    birthDate: row.birthDate,
+    nationalId: row.nationalId,
+    photoUrl: row.photoUrl,
     active: row.active === 1,
   };
 }
 
-const SELECT =
-  "SELECT id, name, birth_date, national_id, photo_url, active FROM patients";
-
-/** O ADAPTER SQLite — único lugar que conhece `db` para Patient. */
-export class SqlitePatientsRepository implements PatientsRepository {
+/** O ADAPTER Prisma — mesma interface, novo motor de persistência. */
+export class PrismaPatientsRepository implements PatientsRepository {
   async findAll(): Promise<Patient[]> {
-    const rows = db.prepare(`${SELECT} ORDER BY name`).all() as PatientRow[];
+    const rows = await prisma.patient.findMany({
+      orderBy: { name: "asc" },
+    });
     return rows.map(toPatientJson);
   }
 
   async findById(id: number): Promise<Patient | undefined> {
-    const row = db
-      .prepare(`${SELECT} WHERE id = ?`)
-      .get(id) as PatientRow | undefined;
+    const row = await prisma.patient.findUnique({
+      where: { id },
+    });
     return row ? toPatientJson(row) : undefined;
   }
 
   async findByNationalId(
     nationalId: string,
   ): Promise<{ id: number } | undefined> {
-    const row = db
-      .prepare("SELECT id FROM patients WHERE national_id = ?")
-      .get(nationalId) as { id: number } | undefined;
-    return row;
+    const row = await prisma.patient.findUnique({
+      where: { nationalId },
+      select: { id: true },
+    });
+    return row ?? undefined;
   }
 
   async create(input: CreatePatientInput): Promise<number> {
     try {
-      const result = db
-        .prepare(
-          `INSERT INTO patients (name, birth_date, national_id, active)
-           VALUES (?, ?, ?, 1)`,
-        )
-        .run(input.name, input.birthDate, input.nationalId);
-      return Number(result.lastInsertRowid);
+      const created = await prisma.patient.create({
+        data: {
+          name: input.name,
+          birthDate: input.birthDate,
+          nationalId: input.nationalId,
+          active: 1,
+        },
+      });
+      return created.id;
     } catch (error) {
       if (
         typeof error === "object" &&
         error !== null &&
         "code" in error &&
-        (error as { code: unknown }).code === "SQLITE_CONSTRAINT_UNIQUE"
+        (error as { code: unknown }).code === "P2002"
       ) {
         throw new ConflictError("Já existe um paciente com este CNS.");
       }
@@ -100,15 +94,27 @@ export class SqlitePatientsRepository implements PatientsRepository {
   }
 
   async updatePhoto(id: number, photoUrl: string): Promise<void> {
-    db.prepare("UPDATE patients SET photo_url = ? WHERE id = ?").run(
-      photoUrl,
-      id,
-    );
+    try {
+      await prisma.patient.update({
+        where: { id },
+        data: { photoUrl },
+      });
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        (error as { code: unknown }).code === "P2025"
+      ) {
+        throw new NotFoundError("Paciente não encontrado.");
+      }
+      throw error;
+    }
   }
 }
 
 export let patientsRepository: PatientsRepository =
-  new SqlitePatientsRepository();
+  new PrismaPatientsRepository();
 
 export function setPatientsRepository(repository: PatientsRepository): void {
   patientsRepository = repository;
